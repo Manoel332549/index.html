@@ -1,0 +1,290 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ระบบยืม-คืนกุญแจห้อง</title>
+
+  <style>
+    body { font-family: sans-serif; background: #f2f2f2; padding: 20px; }
+    .container { max-width: 900px; margin: auto; background: #fff; padding: 20px; border-radius: 10px; }
+    h1 { margin-bottom: 15px; }
+    .btn { padding: 6px 12px; border: 1px solid #333; border-radius: 6px; cursor: pointer; background: #eee; }
+    .btn-primary { background: #2196f3; color: #fff; }
+    .btn-danger { background: #e53935; color: #fff; }
+    .btn-success { background: #4caf50; color: #fff; }
+    .card { border: 1px solid #ccc; padding: 10px; border-radius: 8px; margin-bottom: 10px; background: #fafafa; }
+    .row { display: flex; gap: 10px; }
+    input, select { padding: 6px; width: 100%; }
+    #modal { position: fixed; inset: 0; background: rgba(0,0,0,0.4); display: none; align-items: center; justify-content: center; }
+    #modal-box { background: #fff; padding: 20px; border-radius: 10px; width: 350px; }
+  </style>
+</head>
+
+<body>
+<div class="container">
+  <h1>ระบบยืม-คืนกุญแจห้อง</h1>
+
+  <button class="btn btn-primary" onclick="openAddModal()">เพิ่มกุญแจ</button>
+  <button class="btn" onclick="sendEmail()">ส่งรายงานทางอีเมล</button>
+  <div id="list" style="margin-top:10px"></div>
+</div>
+
+<!-- Modal เพิ่มกุญแจ -->
+<div id="modal">
+  <div id="modal-box">
+    <h3 id="modal-title">เพิ่มกุญแจ</h3>
+    <input id="room" placeholder="ห้อง" />
+    <input id="labelKey" placeholder="ป้ายกุญแจ" style="margin-top:5px" />
+    <input id="note" placeholder="หมายเหตุ" style="margin-top:5px" />
+    <div class="row" style="margin-top:10px">
+      <button class="btn" onclick="closeModal()">ยกเลิก</button>
+      <button class="btn btn-primary" onclick="saveKey()">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<script>
+let keys = [];
+let editingId = null;
+
+function load() {
+  const raw = localStorage.getItem('keyLoanHTML');
+  keys = raw ? JSON.parse(raw) : [];
+
+  const defaultRooms = ['LAB1', 'LAB2', 'LAB3', 'LAB4'];
+
+  defaultRooms.forEach(roomName => {
+    if (!keys.some(k => k.room === roomName)) {
+      keys.push({
+        id: Date.now() + Math.random(),
+        room: roomName,
+        label: `กุญแจ ${roomName}`,
+        note: '',
+        status: 'available',
+        borrower: '',
+        level: '',
+        department: '',
+        borrowedAt: ''
+      });
+    }
+  });
+
+  save();
+}
+
+function load() {
+  const raw = localStorage.getItem('keyLoanHTML');
+  keys = raw ? JSON.parse(raw) : [];
+
+  const defaultRooms = ['LAB1', 'LAB2', 'LAB3', 'LAB4'];
+
+  defaultRooms.forEach(roomName => {
+    if (!keys.some(k => k.room === roomName)) {
+      keys.push({
+        id: Date.now() + Math.random(),
+        room: roomName,
+        label: `กุญแจ ${roomName}`,
+        note: '',
+        status: 'available',
+        borrower: '',
+        level: '',
+        department: '',
+        borrowedAt: ''
+      });
+    }
+  });
+
+  save();
+}
+
+function save(){
+  localStorage.setItem('keyLoanHTML', JSON.stringify(keys));
+}
+
+function openAddModal(id=null){
+  editingId = id;
+  document.getElementById('modal').style.display='flex';
+  if(id){
+    const k = keys.find(x=>x.id===id);
+    room.value = k.room;
+    labelKey.value = k.label;
+    note.value = k.note;
+  } else {
+    room.value=''; labelKey.value=''; note.value='';
+  }
+}
+function closeModal(){ document.getElementById('modal').style.display='none'; }
+
+function saveKey(){
+  if(!room.value || !labelKey.value) return alert('กรอกข้อมูลให้ครบ');
+  if(editingId){
+    keys = keys.map(k=>k.id===editingId?{...k,room:room.value,label:labelKey.value,note:note.value}:k);
+  } else {
+    keys.push({
+      id:Date.now(),
+      room:room.value,
+      label:labelKey.value,
+      note:note.value,
+      status:'available',
+      borrower:'',
+      level:'',
+      department:'',
+      borrowedAt:''
+    });
+  }
+  save(); closeModal(); render();
+}
+
+function borrowKey(id) {
+  const borrower = prompt('ชื่อผู้ยืม');
+  if (!borrower) return;
+
+  const modal = document.createElement('div');
+  modal.style = 'position:fixed;inset:0;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;';
+
+  modal.innerHTML = `
+    <div style="background:#fff;padding:20px;border-radius:10px;width:300px">
+      <h3>ข้อมูลผู้ยืม</h3>
+
+      <label>ระดับ / ชั้นปี</label>
+      <select id="levelSelect" style="width:100%;margin-bottom:10px">
+        <option value="">-- เลือก --</option>
+        <option>ปวช1</option>
+        <option>ปวช2</option>
+        <option>ปวช3</option>
+        <option>ปวส1</option>
+        <option>ปวส2</option>
+      </select>
+
+      <label>แผนก</label>
+      <select id="deptSelect" style="width:100%;margin-bottom:10px">
+        <option value="">-- เลือก --</option>
+        <option>อิเล็กทรอนิกส์</option>
+        <option>สารสนเทศ</option>
+        <option>ช่างกล</option>
+        <option>ช่างยนต์</option>
+        <option>ช่างเชื่อม</option>
+        <option>ไฟฟ้า</option>
+        <option>การโรงแรม</option>
+        <option>การตลาด</option>
+        <option>บัญชี</option>
+        <option>ระบบราง</option>
+      </select>
+
+      <button class="btn btn-primary" id="confirmBorrow">ยืนยัน</button>
+      <button class="btn" id="cancelBorrow">ยกเลิก</button>
+    </div>
+  `;
+
+  document.body.appendChild(modal);
+
+  document.getElementById('cancelBorrow').onclick = () => modal.remove();
+
+  document.getElementById('confirmBorrow').onclick = () => {
+    const level = document.getElementById('levelSelect').value;
+    const department = document.getElementById('deptSelect').value;
+
+    if (!level || !department) {
+      alert('กรุณาเลือกข้อมูลให้ครบ');
+      return;
+    }
+
+    keys = keys.map(k =>
+      k.id === id
+        ? {
+            ...k,
+            status: 'borrowed',
+            borrower,
+            level,
+            department,
+            borrowedAt: new Date().toLocaleString()
+          }
+        : k
+    );
+
+    modal.remove();
+    save();
+    render();
+  };
+}
+
+function returnKey(id){
+  if(!confirm('ยืนยันการคืนกุญแจ?')) return;
+  keys = keys.map(k=>k.id===id?{
+    ...k,
+    status:'available',
+    borrower:'',
+    level:'',
+    department:'',
+    borrowedAt:'',
+    note:''
+  }:k);
+  save(); render();
+}
+
+function render(){
+  const box = document.getElementById('list'); box.innerHTML='';
+  keys.forEach(k=>{
+    const d = document.createElement('div'); d.className='card';
+    d.innerHTML = `
+      <b>${k.room} — ${k.label}</b><br>
+      สถานะ: ${k.status}<br>
+      ผู้ยืม: ${k.borrower||'-'}<br>
+      ระดับ/ชั้นปี: ${k.level||'-'}<br>
+      แผนก: ${k.department||'-'}<br>
+      เวลา: ${k.borrowedAt||'-'}<br><br>
+      ${k.status==='available'
+        ? `<button class='btn btn-success' onclick='borrowKey(${k.id})'>ยืม</button>`
+        : `<button class='btn btn-success' onclick='returnKey(${k.id})'>คืน</button>`}
+      <button class='btn' onclick='openAddModal(${k.id})'>แก้ไข</button>
+      <button class='btn btn-danger' onclick='removeKey(${k.id})'>ลบ</button>
+    `;
+    box.appendChild(d);
+  });
+}
+
+function removeKey(id){
+  if(confirm('ลบกุญแจนี้?')){
+    keys = keys.filter(k=>k.id!==id);
+    save(); render();
+  }
+}
+
+load(); render();
+
+function sendEmail(){
+  const subject = encodeURIComponent('รายงานการยืม-คืนกุญแจ');
+  const body = encodeURIComponent(generateReport());
+
+  // แก้ไขอีเมลผู้รับได้
+  const to = 'Nongzy18@gmail.com,8vasin1@gmail.com';
+
+  const mailto = `mailto:${to}?subject=${subject}&body=${body}`;
+  window.location.href = mailto;
+}
+
+function generateReport(){
+  let text = 'รายงานการยืม-คืนกุญแจ';
+  keys.forEach(k=>{
+    text += `ห้อง: ${k.room}
+`;
+    text += `ป้ายกุญแจ: ${k.label}
+`;
+    text += `สถานะ: ${k.status}
+`;
+    text += `ผู้ยืม: ${k.borrower || '-'}
+`;
+    text += `ระดับ/ชั้นปี: ${k.level || '-'}
+`;
+    text += `แผนก: ${k.department || '-'}
+`;
+    text += `เวลา: ${k.borrowedAt || '-'}
+`;
+    text += '-------------------------}';
+  });
+  return text;
+}
+</script>
+</body>
+</html>
